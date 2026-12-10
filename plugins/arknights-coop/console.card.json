@@ -1,0 +1,31 @@
+{
+  "id": "arknights-coop",
+  "kind": "plugin",
+  "pluginId": "arknights-coop",
+  "title": "卫戍协议联机",
+  "description": "实时展示模型决策、极简地图站位、盟约激活与本回合预计叠层。",
+  "order": 170,
+  "panel": "/api/plugins/arknights-coop/panel",
+  "data": [{ "source": "/api/plugins/arknights-coop/card", "as": "st" }],
+  "poll": { "ms": 2500, "sources": ["st"] },
+  "sections": [
+    { "type": "text", "label": "业务开关", "bind": "st.enabled", "map": { "true": "开启", "false": "关闭" } },
+    { "type": "text", "label": "客户端", "bind": "st.client" },
+    { "type": "text", "label": "棋盘标定", "bind": "st.calibration" },
+    { "type": "text", "label": "本地记忆", "bind": "st.memory" },
+    { "type": "text", "label": "对局状态", "bind": "st.live" },
+    { "type": "text", "label": "回放", "bind": "st.replay" },
+    {
+      "type": "actions",
+      "items": [
+        { "label": "探测窗口", "method": "POST", "path": "/api/plugins/arknights-coop/probe", "body": {} },
+        { "label": "识别联机入口", "method": "POST", "path": "/api/plugins/arknights-coop/recognize", "body": {} },
+        { "label": "诊断当前画面", "method": "POST", "path": "/api/plugins/arknights-coop/inspect", "body": {} },
+        { "label": "运行回放", "method": "POST", "path": "/api/plugins/arknights-coop/replay", "body": {} },
+        { "label": "启动视觉AI自主对局", "method": "POST", "path": "/api/plugins/arknights-coop/start-agent", "body": {}, "successTemplate": "${message}" },
+        { "label": "启动极速自动对局", "method": "POST", "path": "/api/plugins/arknights-coop/start-express", "body": {}, "successTemplate": "${message}" },
+        { "label": "停止对局操作", "method": "POST", "path": "/api/plugins/arknights-coop/stop", "body": {} }
+      ]
+    }
+  ]
+}

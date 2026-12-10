@@ -1,0 +1,630 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>卫戍协议 · 实时推演看板</title>
+<style>
+  :root {
+    --fg: oklch(24% .026 248);
+    --muted: oklch(50% .02 244);
+    --surface: oklch(98.5% .005 240);
+    --surface2: oklch(95.5% .01 242);
+    --border: oklch(88% .016 240);
+    --accent: oklch(54% .17 246);
+    --ok: oklch(52% .155 152);
+    --ok-bg: oklch(94% .045 152);
+    --warn: oklch(56% .16 62);
+    --warn-bg: oklch(95% .05 70);
+    --melee: oklch(54% .14 48);
+    --melee-bg: oklch(95% .035 55);
+    --ranged: oklch(52% .14 245);
+    --ranged-bg: oklch(94% .035 245);
+    --block-bg: oklch(91% .01 240);
+    --err: oklch(54% .18 25);
+    --err-bg: oklch(95% .04 25);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --fg: oklch(90% .014 238);
+      --muted: oklch(68% .02 242);
+      --surface: oklch(21% .026 248);
+      --surface2: oklch(26% .028 248);
+      --border: oklch(34% .03 246);
+      --accent: oklch(70% .15 235);
+      --ok: oklch(72% .14 152);
+      --ok-bg: oklch(28% .06 152);
+      --warn: oklch(76% .14 70);
+      --warn-bg: oklch(30% .06 70);
+      --melee: oklch(76% .12 52);
+      --melee-bg: oklch(28% .045 50);
+      --ranged: oklch(74% .12 240);
+      --ranged-bg: oklch(27% .045 245);
+      --block-bg: oklch(24% .018 246);
+      --err: oklch(72% .16 25);
+      --err-bg: oklch(30% .06 25);
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 10px 12px 12px; background: transparent;
+    font: 12.5px/1.45 "Inter", "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif;
+    color: var(--fg);
+  }
+  .top {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 8px; flex-wrap: wrap; margin-bottom: 10px;
+  }
+  .hud { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600;
+    border: 1px solid var(--border); background: var(--surface);
+  }
+  .pill.live { border-color: var(--ok); background: var(--ok-bg); color: var(--ok); }
+  .pill.live::before {
+    content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--ok);
+    animation: pulse 1.6s infinite;
+  }
+  .pill.idle { color: var(--muted); }
+  .pill.gain { border-color: var(--accent); color: var(--accent); }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+  .ts { font-size: 11px; color: var(--muted); }
+
+  .decision-box {
+    border: 1px solid var(--border); border-radius: 10px; background: var(--surface);
+    padding: 9px 11px; margin-bottom: 10px;
+  }
+  .decision-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .plan { font-weight: 650; font-size: 13px; }
+  .thought { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+  .act-chip {
+    font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 11.5px;
+    padding: 2px 7px; border-radius: 6px; background: var(--surface2); border: 1px solid var(--border);
+  }
+  .act-chip.ok { border-color: var(--ok); color: var(--ok); }
+  .act-chip.fail { border-color: var(--err); color: var(--err); }
+
+  .grid-2 {
+    display: grid; grid-template-columns: minmax(320px, 1.35fr) minmax(240px, 1fr);
+    gap: 10px; align-items: start;
+  }
+  @media (max-width: 740px) { .grid-2 { grid-template-columns: 1fr; } }
+
+  .panel {
+    border: 1px solid var(--border); border-radius: 10px; background: var(--surface);
+    padding: 9px 10px;
+  }
+  .sec-title {
+    font-size: 11.5px; font-weight: 650; color: var(--muted);
+    letter-spacing: .02em; margin: 0 0 8px; display: flex; justify-content: space-between; align-items: center;
+  }
+
+  /* 由 Stronghold-Protocol 官方地图数据动态驱动的 9×4 正交战场网格 */
+  .board-grid {
+    display: grid;
+    grid-template-columns: repeat(9, minmax(0, 1fr));
+    gap: 4px;
+    padding: 6px;
+    border-radius: 8px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+  }
+  .cell {
+    aspect-ratio: 1.08 / 1;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    position: relative; overflow: hidden; padding: 2px;
+    font-size: 11px; text-align: center; line-height: 1.15;
+    user-select: none;
+  }
+  .cell.front { background: var(--melee-bg); border-color: color-mix(in oklch, var(--melee) 45%, var(--border)); }
+  .cell.back { background: var(--ranged-bg); border-color: color-mix(in oklch, var(--ranged) 45%, var(--border)); }
+  .cell.fence { background: color-mix(in oklch, var(--ranged) 10%, var(--melee-bg)); border: 1.5px dashed color-mix(in oklch, var(--ranged) 55%, var(--border)); color: var(--ranged); }
+  .cell.floor { background: color-mix(in oklch, var(--err) 7%, var(--surface2)); border: 1px dotted color-mix(in oklch, var(--err) 40%, var(--border)); color: var(--muted); }
+  .cell.wall { background: var(--block-bg); border-style: dotted; color: var(--muted); opacity: .7; }
+  .cell.blue { background: color-mix(in oklch, var(--accent) 16%, var(--surface)); border: 1.5px solid var(--accent); color: var(--accent); font-weight: 700; }
+  .cell.red { background: var(--err-bg); border: 1.5px solid var(--err); color: var(--err); font-weight: 700; }
+  .cell.target { border: 2px dashed var(--accent) !important; box-shadow: 0 0 0 1px color-mix(in oklch, var(--accent) 25%, transparent); }
+  .cell-kind { font-size: 10px; opacity: .55; font-weight: 600; }
+  .pill.frozen { border-color: var(--ranged); background: var(--ranged-bg); color: var(--ranged); }
+  .pill.warn { border-color: var(--warn); background: var(--warn-bg); color: var(--warn); }
+
+  .unit-pill {
+    width: 100%; height: 100%;
+    border-radius: 5px;
+    background: var(--surface);
+    border: 1.8px solid var(--ranged);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 1px 2px; gap: 1px;
+  }
+  .unit-pill.melee { border-color: var(--melee); }
+  .unit-pill.gold { border-color: var(--warn); background: var(--warn-bg); }
+  .unit-name {
+    font-weight: 700; font-size: 11px; color: var(--fg);
+    max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .unit-dir { font-size: 10px; font-weight: 700; color: var(--accent); line-height: 1; }
+  .unit-pill.melee .unit-dir { color: var(--melee); }
+
+  .legend {
+    display: flex; gap: 10px; flex-wrap: wrap; margin-top: 7px; font-size: 11px; color: var(--muted);
+  }
+  .legend i {
+    display: inline-block; width: 9px; height: 9px; border-radius: 2px; vertical-align: -1px; margin-right: 4px;
+  }
+  .bench-row {
+    margin-top: 7px; padding-top: 7px; border-top: 1px dashed var(--border);
+    display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 11.5px;
+  }
+  .bench-chip {
+    padding: 2px 7px; border-radius: 6px; background: var(--surface2); border: 1px solid var(--border);
+    font-weight: 550;
+  }
+  .bench-chip.gold { border-color: var(--warn); background: var(--warn-bg); color: var(--warn); }
+
+  .cov-list { display: flex; flex-direction: column; gap: 6px; }
+  .cov-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 5px 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface2);
+  }
+  .cov-row.active { border-color: var(--ok); background: var(--ok-bg); }
+  .cov-row.inactive { opacity: .72; border-style: dashed; }
+  .cov-name { font-weight: 650; font-size: 12.5px; }
+  .cov-meta { font-size: 11px; color: var(--muted); }
+  .cov-gain { font-weight: 700; font-size: 12px; color: var(--ok); white-space: nowrap; }
+  .cov-gain.zero { color: var(--muted); font-weight: 500; }
+  .sub-note { font-size: 11.5px; color: var(--muted); margin-top: 6px; line-height: 1.45; }
+  .ban-line { margin-top: 6px; font-size: 11.5px; color: var(--err); }
+
+  .shop-list { margin-top: 10px; }
+  .shop-item {
+    display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    padding: 4px 0; border-top: 1px dashed var(--border); font-size: 12px;
+  }
+  .shop-item:first-child { border-top: 0; }
+  .tag {
+    display: inline-block; padding: 1px 6px; border-radius: 5px; font-size: 11px;
+    background: var(--surface2); border: 1px solid var(--border); margin-left: 4px;
+  }
+  .tag.hi { border-color: var(--ok); color: var(--ok); background: var(--ok-bg); font-weight: 600; }
+  .tag.gold { border-color: var(--warn); color: var(--warn); background: var(--warn-bg); font-weight: 600; }
+  .empty { color: var(--muted); font-size: 12px; padding: 6px 0; }
+</style>
+</head>
+<body>
+<div class="top">
+  <div class="hud">
+    <span id="statusPill" class="pill idle">等待推演</span>
+    <span id="roundPill" class="pill">回合 —</span>
+    <span id="creditPill" class="pill">资金 —</span>
+    <span id="placePill" class="pill">可放 —</span>
+    <span id="frozenPill" class="pill frozen" style="display:none">❄ 已冻结商店</span>
+    <span id="gainPill" class="pill gain">预计叠层 +0</span>
+  </div>
+  <span id="updatedAt" class="ts">实时只读 · 自动同步</span>
+</div>
+
+<div class="decision-box">
+  <div class="decision-head">
+    <span id="planText" class="plan">尚未收到模型决策</span>
+    <span id="metaText" class="ts"></span>
+  </div>
+  <div id="thoughtText" class="thought">启动极速自动对局或自主 Agent 后，这里会实时展示模型决策、极简站位、盟约激活与预计叠层。</div>
+  <div id="actsRow" class="acts"></div>
+</div>
+
+<div class="grid-2">
+  <div class="panel">
+    <div class="sec-title">
+      <span id="stageTitle">极简棋盘与人物站位 · 战场#01(规程) (9×4)</span>
+      <span id="boardCount">0 人在场</span>
+    </div>
+    <div id="boardGrid" class="board-grid" aria-label="卫戍协议极简网格地图"></div>
+    <div class="legend">
+      <span><i style="background:var(--melee-bg);border:1px solid var(--melee)"></i>可部署地面</span>
+      <span><i style="background:color-mix(in oklch, var(--ranged) 10%, var(--melee-bg));border:1px dashed var(--ranged)"></i>安全围墙(远程佳)</span>
+      <span><i style="background:var(--ranged-bg);border:1px solid var(--ranged)"></i>高台/射击台</span>
+      <span><i style="background:color-mix(in oklch, var(--err) 7%, var(--surface2));border:1px dotted var(--err)"></i>不可部署通道</span>
+      <span><i style="background:var(--block-bg);border:1px dotted var(--border)"></i>石/箱</span>
+      <span><i style="background:var(--err)"></i>红门</span>
+      <span><i style="background:var(--accent)"></i>蓝门</span>
+    </div>
+    <div class="bench-row" style="margin-top:6px;padding-top:6px">
+      <span class="ts">装备区（5 格）：</span>
+      <span class="bench-chip" style="opacity:.7">装1</span>
+      <span class="bench-chip" style="opacity:.7">装2</span>
+      <span class="bench-chip" style="opacity:.7">装3</span>
+      <span class="bench-chip" style="opacity:.7">装4</span>
+      <span class="bench-chip" style="opacity:.7">装5</span>
+    </div>
+    <div id="unplacedRow" class="bench-row" style="display:none">
+      <span class="ts">未标定格位：</span>
+      <div id="unplacedList" style="display:flex;gap:5px;flex-wrap:wrap"></div>
+    </div>
+    <div class="bench-row">
+      <span class="ts">整备区：</span>
+      <div id="benchList" style="display:flex;gap:5px;flex-wrap:wrap"></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="sec-title">
+      <span>盟约激活与预计叠层</span>
+      <span id="covSummary">0 激活</span>
+    </div>
+    <div id="covList" class="cov-list"></div>
+    <div id="extraNotes" class="sub-note"></div>
+    <div id="banLine" class="ban-line"></div>
+  </div>
+</div>
+
+<div id="shopPanel" class="panel shop-list" style="display:none">
+  <div class="sec-title">
+    <span>本地计算器 · 商店买+摆收益参考</span>
+    <span id="simSpeed"></span>
+  </div>
+  <div id="shopList"></div>
+</div>
+
+<script>
+  const params = new URLSearchParams(location.search);
+  const token = params.get('token') || '';
+  const ARROW = { right: '→', left: '←', up: '↑', down: '↓' };
+
+  // 默认兜底地图：Stronghold-Protocol 官方 act3autochess_m01（战场#01 · 极速模拟）精确 9×4 战场网格
+  // 实际渲染优先使用后端依据当前关卡从 sp-catalog.json 下发的 data.stage.grid！
+  const DEFAULT_STAGE_GRID = [
+    [
+      { kind: 'wall', label: '石' },
+      { kind: 'fence', id: 'b_left_top', label: '围' },
+      { kind: 'front', id: 'g_top_1', label: '地' },
+      { kind: 'front', id: 'r12_c5', label: '地' },
+      { kind: 'front', id: 'r12_c6', label: '地' },
+      { kind: 'front', id: 'r12_c7', label: '地' },
+      { kind: 'front', id: 'g_right_top', label: '地' },
+      { kind: 'floor', label: '禁' },
+      { kind: 'red', label: '红门' }
+    ],
+    [
+      { kind: 'wall', label: '石' },
+      { kind: 'fence', id: 'b_left_mid', label: '围' },
+      { kind: 'front', id: 'g_mid_2', label: '地' },
+      { kind: 'wall', label: '箱' },
+      { kind: 'fence', id: 'wall_mid', label: '围' },
+      { kind: 'fence', id: 'g_wall_right', label: '围' },
+      { kind: 'front', id: 'r11_c8', label: '地' },
+      { kind: 'floor', label: '禁' },
+      { kind: 'wall', label: '石' }
+    ],
+    [
+      { kind: 'wall', label: '石' },
+      { kind: 'fence', id: 'b_left_bot', label: '围' },
+      { kind: 'front', id: 'g_mid_1', label: '地' },
+      { kind: 'wall', label: '箱' },
+      { kind: 'wall', label: '箱' },
+      { kind: 'fence', id: 'g_open_right', label: '围' },
+      { kind: 'front', id: 'g_right_mid', label: '地' },
+      { kind: 'floor', label: '禁' },
+      { kind: 'wall', label: '石' }
+    ],
+    [
+      { kind: 'blue', label: '蓝门' },
+      { kind: 'front', id: 'g_choke_2', label: '地' },
+      { kind: 'front', id: 'g_choke_1', label: '地' },
+      { kind: 'wall', label: '石' },
+      { kind: 'wall', label: '石' },
+      { kind: 'wall', label: '石' },
+      { kind: 'front', id: 'g_right_bot', label: '地' },
+      { kind: 'front', id: 'r9_c9', label: '地' },
+      { kind: 'red', label: '红门' }
+    ]
+  ];
+
+  function buildCellIndex(layout) {
+    const map = new Map();
+    layout.forEach((row, r) => row.forEach((cell, c) => {
+      if (cell?.id) map.set(cell.id, `${r},${c}`);
+    }));
+    return map;
+  }
+
+  function reportHeight() {
+    const h = Math.ceil(document.documentElement.scrollHeight);
+    parent.postMessage({ type: 'console-panel-height', height: Math.max(320, h) }, '*');
+  }
+
+  function fmtGain(min, max) {
+    if (!max && !min) return '+0';
+    return min === max ? `+${max}` : `+${min}~${max}`;
+  }
+
+  function fmtAction(a) {
+    const t = a?.tool || '?';
+    const args = a?.args || {};
+    if (t === 'buy') return `buy(${args.slot ?? '?'})`;
+    if (t === 'upgrade') return `upgrade(×${args.times ?? 1})`;
+    if (t === 'deploy') return `deploy(槽${args.benchSlot ?? '?'}→${args.tileId || `${args.toX},${args.toY}`} ${ARROW[args.facing] || ''})`;
+    if (t === 'sell') return `sell(槽${args.benchSlot ?? '?'})`;
+    if (t === 'freeze') return 'freeze(冻结商店)';
+    if (t === 'click') return `click(${args.x},${args.y})`;
+    if (t === 'inspect_covenant') return `查盟约(${args.name || '实机'})`;
+    if (t === 'inspect_operator') return `查干员(${args.name || `槽${args.benchSlot ?? args.slot ?? '?'}`})`;
+    return t;
+  }
+
+  function nearestTileIdByCoord(x, y, tiles, cellById) {
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Array.isArray(tiles)) return null;
+    let best = null;
+    let bestDist = Infinity;
+    for (const t of tiles) {
+      if (!cellById.has(t.id)) continue;
+      const d = Math.hypot(t.x - x, t.y - y);
+      if (d < bestDist && d < 140) { bestDist = d; best = t.id; }
+    }
+    return best;
+  }
+
+  function renderBoard(board, decision, shopPlans, benchPlans, boardSync, stage) {
+    const grid = document.getElementById('boardGrid');
+    grid.textContent = '';
+    const layout = (Array.isArray(stage?.grid) && stage.grid.length > 0) ? stage.grid : DEFAULT_STAGE_GRID;
+    const cols = layout[0]?.length || 9;
+    grid.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+    document.getElementById('stageTitle').textContent = stage?.name
+      ? `极简棋盘与人物站位 · ${stage.name} (${cols}×${layout.length})`
+      : `极简棋盘与人物站位 · 战场#01(规程) (${cols}×${layout.length})`;
+
+    const cellById = buildCellIndex(layout);
+    const tiles = Array.isArray(board?.tiles) ? board.tiles : [];
+    const deployed = Array.isArray(board?.deployed) ? board.deployed : [];
+
+    // 标出目标/推荐格
+    const targetKeys = new Set();
+    for (const a of (decision?.actions || [])) {
+      const tid = a.args?.tileId || nearestTileIdByCoord(a.args?.toX, a.args?.toY, tiles, cellById);
+      if (tid && cellById.has(tid)) targetKeys.add(cellById.get(tid));
+    }
+    if (!targetKeys.size && benchPlans?.[0]?.recommendedTile?.tileId && cellById.has(benchPlans[0].recommendedTile.tileId)) {
+      targetKeys.add(cellById.get(benchPlans[0].recommendedTile.tileId));
+    } else if (!targetKeys.size && shopPlans?.[0]?.recommendedTile?.tileId && cellById.has(shopPlans[0].recommendedTile.tileId)) {
+      targetKeys.add(cellById.get(shopPlans[0].recommendedTile.tileId));
+    }
+
+    // 仅把具备精确 tileId 或实机标定坐标的干员落到对应格位；未标定格位的单独展示，绝不虚构站位
+    const placed = new Map();
+    const unplaced = [];
+    for (const u of deployed) {
+      const tid = (u.tileId && cellById.has(u.tileId))
+        ? u.tileId
+        : nearestTileIdByCoord(u.x, u.y, tiles, cellById);
+      const key = tid ? cellById.get(tid) : null;
+      if (key && !placed.has(key)) placed.set(key, u);
+      else unplaced.push(u);
+    }
+
+    layout.forEach((row, r) => row.forEach((cell, c) => {
+      const key = `${r},${c}`;
+      const div = document.createElement('div');
+      div.className = `cell ${cell.kind}${targetKeys.has(key) ? ' target' : ''}`;
+      if (cell.id || cell.device) div.title = [cell.id, cell.device].filter(Boolean).join(' · ');
+      const unit = placed.get(key);
+      if (unit) {
+        const isMelee = unit.position === 'MELEE' || unit.role === 'front';
+        const pill = document.createElement('div');
+        pill.className = `unit-pill${isMelee ? ' melee' : ''}${unit.isGolden ? ' gold' : ''}`;
+        pill.title = `${unit.name}${unit.tileId ? ` @ ${unit.tileId}` : ''}`;
+        const nameEl = document.createElement('span');
+        nameEl.className = 'unit-name';
+        nameEl.textContent = (unit.isGolden ? '★' : '') + String(unit.name || '?').slice(0, 4);
+        const dirEl = document.createElement('span');
+        dirEl.className = 'unit-dir';
+        dirEl.textContent = ARROW[unit.facing] || '•';
+        pill.append(nameEl, dirEl);
+        div.appendChild(pill);
+      } else {
+        const lbl = document.createElement('span');
+        lbl.className = (cell.kind === 'red' || cell.kind === 'blue') ? '' : 'cell-kind';
+        lbl.textContent = cell.label;
+        div.appendChild(lbl);
+      }
+      grid.appendChild(div);
+    }));
+
+    const unplacedRow = document.getElementById('unplacedRow');
+    const unplacedList = document.getElementById('unplacedList');
+    unplacedList.textContent = '';
+    if (unplaced.length) {
+      unplacedRow.style.display = 'flex';
+      for (const u of unplaced) {
+        const chip = document.createElement('span');
+        chip.className = 'bench-chip' + (u.isGolden ? ' gold' : '');
+        chip.textContent = `${u.isGolden ? '★' : ''}${u.name}`;
+        unplacedList.appendChild(chip);
+      }
+    } else {
+      unplacedRow.style.display = 'none';
+    }
+
+    const syncLabel = boardSync && boardSync.expectedDeployed != null && !boardSync.inSync
+      ? `已追踪 ${deployed.length} / 实机 ${boardSync.expectedDeployed} 人（中途接管）`
+      : `${deployed.length} 人在场`;
+    document.getElementById('boardCount').textContent = syncLabel;
+
+    const benchEl = document.getElementById('benchList');
+    benchEl.textContent = '';
+    const bench = Array.isArray(board?.bench) ? board.bench : [];
+    if (!bench.length) {
+      const span = document.createElement('span');
+      span.className = 'ts';
+      span.textContent = '空';
+      benchEl.appendChild(span);
+    } else {
+      for (const b of bench) {
+        const chip = document.createElement('span');
+        chip.className = 'bench-chip' + (b.isGolden ? ' gold' : '');
+        chip.textContent = `槽${b.benchSlot} ${b.isGolden ? '★' : ''}${b.name}`;
+        benchEl.appendChild(chip);
+      }
+    }
+  }
+
+  function renderCovenants(cov, banned) {
+    const list = document.getElementById('covList');
+    list.textContent = '';
+    const active = Array.isArray(cov?.active) ? cov.active : [];
+    const inactive = Array.isArray(cov?.inactive) ? cov.inactive : [];
+    document.getElementById('covSummary').textContent = `${active.length} 激活 / ${inactive.length} 未激活`;
+    document.getElementById('gainPill').textContent = `预计叠层 ${fmtGain(cov?.totalExpectedMin, cov?.totalExpectedMax)}`;
+
+    if (!active.length && !inactive.length) {
+      const div = document.createElement('div');
+      div.className = 'empty';
+      div.textContent = '当前盘面暂无盟约统计';
+      list.appendChild(div);
+    }
+    for (const b of active) {
+      const row = document.createElement('div');
+      row.className = 'cov-row active';
+      const left = document.createElement('div');
+      const name = document.createElement('div');
+      name.className = 'cov-name';
+      name.textContent = b.fromHud
+        ? `✓ ${b.name} (${b.currentStacks ? `现${b.currentStacks}层 · ` : ''}HUD实测已激活)`
+        : `✓ ${b.name} (${b.count}人 · ${b.activeTier}档${b.currentStacks ? ` · 现${b.currentStacks}层` : ''})`;
+      const meta = document.createElement('div');
+      meta.className = 'cov-meta';
+      const parts = [];
+      if (b.nextThreshold) parts.push(`差${b.missing}人开${b.nextThreshold}档`);
+      if (b.currentBonus) parts.push(`加成 ${b.currentBonus}${b.projectedBonus && b.projectedBonus !== b.currentBonus ? `→${b.projectedBonus}` : ''}`);
+      if (b.sources?.length) parts.push(b.sources.join(' '));
+      meta.textContent = parts.join(' · ') || '已激活';
+      left.append(name, meta);
+
+      const right = document.createElement('div');
+      right.className = 'cov-gain' + (b.expectedMax > 0 ? '' : ' zero');
+      right.textContent = b.expectedMax > 0 ? `${fmtGain(b.expectedMin, b.expectedMax)}层/回` : '+0层';
+      row.append(left, right);
+      list.appendChild(row);
+    }
+    for (const b of inactive) {
+      const row = document.createElement('div');
+      row.className = 'cov-row inactive';
+      const left = document.createElement('div');
+      const name = document.createElement('div');
+      name.className = 'cov-name';
+      name.textContent = b.fromHud ? `○ ${b.name} (HUD实测未激活)` : `○ ${b.name} (${b.count}/${b.activeCount}人)`;
+      const meta = document.createElement('div');
+      meta.className = 'cov-meta';
+      meta.textContent = b.fromHud ? '来自实机顶部盟约栏' : `未激活 · 差 ${b.missing} 人${b.countsHand ? '（整备区也计入）' : ''}`;
+      left.append(name, meta);
+
+      const right = document.createElement('div');
+      right.className = 'cov-gain zero';
+      right.textContent = '未激活';
+      row.append(left, right);
+      list.appendChild(row);
+    }
+
+    const extra = [...(cov?.strategyNotes || []), ...(cov?.conversions || [])];
+    document.getElementById('extraNotes').textContent = extra.join('；');
+    document.getElementById('banLine').textContent = Array.isArray(banned) && banned.length
+      ? `本局禁用盟约：${banned.join('、')}（多盟约干员仅全部被禁时移出卡池）`
+      : '';
+  }
+
+  function renderShop(plans, elapsedMs) {
+    const panel = document.getElementById('shopPanel');
+    const list = document.getElementById('shopList');
+    list.textContent = '';
+    if (!Array.isArray(plans) || !plans.length) {
+      panel.style.display = 'none';
+      return;
+    }
+    panel.style.display = 'block';
+    document.getElementById('simSpeed').textContent = `本地算力 ${elapsedMs ?? 0}ms`;
+    for (const sp of plans) {
+      const row = document.createElement('div');
+      row.className = 'shop-item';
+      const left = document.createElement('div');
+      left.textContent = `槽${sp.slot}「${sp.name}」(${sp.cost}费${sp.kind === 'item' ? '·装备' : `·${sp.position === 'MELEE' ? '近战' : '远程'}`})`;
+      const right = document.createElement('div');
+      const addTag = (txt, cls = '') => {
+        const s = document.createElement('span');
+        s.className = 'tag' + (cls ? ' ' + cls : '');
+        s.textContent = txt;
+        right.appendChild(s);
+      };
+      if (sp.triggersGolden) addTag('★三连精锐化', 'gold');
+      else if (sp.existingCopies === 1) addTag('凑2/3');
+      if (sp.newlyActivated?.length) addTag(`激活 ${sp.newlyActivated.join('/')}`, 'hi');
+      if (sp.tierUpgraded?.length) addTag(`升档 ${sp.tierUpgraded.join('/')}`, 'hi');
+      if (sp.stackDeltaMax > 0) addTag(`叠层${fmtGain(sp.stackDeltaMin, sp.stackDeltaMax)}/回`, 'hi');
+      const gainKeys = Object.entries(sp.onGain || {});
+      if (gainKeys.length) addTag(`获得+${gainKeys.map(([k, v]) => `${k}${v}`).join('/')}`);
+      if (sp.recommendedTile?.tileId) addTag(`→${sp.recommendedTile.tileId}`);
+      if (sp.acquireHint?.mode === 'sell-to-buy') addTag(`卖牌可买(差${sp.acquireHint.shortfall}金)`, 'gold');
+      else if (sp.acquireHint?.mode === 'freeze') addTag(`❄ 可冻结(差${sp.acquireHint.shortfall}金)`, 'hi');
+      if (!right.childNodes.length && sp.summary) addTag(sp.summary.slice(0, 32));
+      row.append(left, right);
+      list.appendChild(row);
+    }
+  }
+
+  function render(data) {
+    const statusEl = document.getElementById('statusPill');
+    statusEl.className = 'pill ' + (data?.active ? 'live' : 'idle');
+    statusEl.textContent = data?.active ? `实时对局中 (${data.source || 'agent'})` : (data?.updatedAt ? '最近一局推演' : '待机中');
+    document.getElementById('roundPill').textContent = `回合 ${data?.round ?? '—'}${data?.phase && data.phase !== 'idle' ? ` · ${data.phase}` : ''}`;
+    document.getElementById('creditPill').textContent = `资金 ${data?.credits ?? '—'}`;
+    document.getElementById('placePill').textContent = `可放 ${data?.places ?? '—'}`;
+    document.getElementById('frozenPill').style.display = data?.shopFrozen ? 'inline-flex' : 'none';
+    document.getElementById('updatedAt').textContent = data?.updatedAt
+      ? `更新于 ${new Date(data.updatedAt).toLocaleTimeString('zh-CN', { hour12: false })}`
+      : '实时只读 · 自动同步';
+
+    const dec = data?.decision;
+    if (dec) {
+      document.getElementById('planText').textContent = dec.plan || '执行原子动作';
+      document.getElementById('thoughtText').textContent = dec.thought || '';
+      document.getElementById('metaText').textContent = [
+        dec.step != null ? `Step ${dec.step}` : '',
+        dec.usedVision ? '视觉模式' : '纯文本极速',
+        dec.elapsedMs != null ? `${(dec.elapsedMs / 1000).toFixed(1)}s` : ''
+      ].filter(Boolean).join(' · ');
+      const acts = document.getElementById('actsRow');
+      acts.textContent = '';
+      (dec.actions || []).forEach((a, i) => {
+        const chip = document.createElement('span');
+        const res = dec.results?.[i];
+        chip.className = 'act-chip' + (res ? (res.ok ? ' ok' : ' fail') : '');
+        chip.textContent = fmtAction(a) + (res ? (res.ok ? ' ✓' : ' ✗') : '');
+        acts.appendChild(chip);
+      });
+    }
+
+    renderBoard(data?.board, dec, data?.shopPlans, data?.benchPlans, data?.boardSync, data?.stage);
+    renderCovenants(data?.covenants, data?.bannedCovenants);
+    renderShop(data?.shopPlans, data?.elapsedMs);
+    reportHeight();
+  }
+
+  async function poll() {
+    if (document.hidden) return;
+    try {
+      const q = new URLSearchParams({ t: String(Date.now()) });
+      if (token) q.set('token', token);
+      const res = await fetch('/api/plugins/arknights-coop/live-sim?' + q.toString(), { cache: 'no-store' });
+      if (!res.ok) return;
+      const json = await res.json();
+      if (json?.ok && json.data) render(json.data);
+    } catch { /* 控制台离线或重启时静默等待下次轮询 */ }
+  }
+
+  window.addEventListener('load', () => { poll(); setInterval(poll, 1200); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
+  window.addEventListener('resize', reportHeight);
+</script>
+</body>
+</html>

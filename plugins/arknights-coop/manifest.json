@@ -1,0 +1,9 @@
+{
+  "id": "arknights-coop",
+  "name": "卫戍协议联机",
+  "version": "0.1.0",
+  "engines": { "qqBridge": ">=0.6.0" },
+  "configPath": "arknightsCoop",
+  "permissions": ["process", "send", "state", "network", "console:route"],
+  "configDocumentation": "config.reference.js"
+}

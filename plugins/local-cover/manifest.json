@@ -1,0 +1,9 @@
+{
+  "id": "local-cover",
+  "name": "本地原调翻唱",
+  "version": "1.0.0",
+  "engines": { "qqBridge": ">=0.6.0" },
+  "configPath": "socialV2.localCover",
+  "permissions": ["process", "console:route"],
+  "configDocumentation": "README.md"
+}

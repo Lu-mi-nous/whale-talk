@@ -1,0 +1,30 @@
+{
+  "id": "web-search",
+  "name": "联网搜索（多引擎回退）",
+  "version": "1.0.0",
+  "engines": {
+    "qqBridge": ">=0.4.0"
+  },
+  "configPath": "webSearch",
+  "permissions": [
+    "network",
+    "console:route",
+    "secrets",
+    "mcp:register"
+  ],
+  "secrets": [
+    "tieba-auth.json"
+  ],
+  "mcpTools": [
+    "web_search"
+  ],
+  "console": {
+    "cards": [
+      "web-search"
+    ],
+    "routes": [
+      "/api/plugins/web-search/card"
+    ]
+  },
+  "configDocumentation": "config.reference.js"
+}

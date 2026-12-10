@@ -1,0 +1,126 @@
+{
+  "provenance": "2026-11-18 R5-5 G4 上游契约夹具：按 SnowLuma OneBot v11（WS 事件 / HTTP 响应）、DSH session 事件流（与 dsh-session-events.json 配对）及 B 站开放接口（view / tags / -412 风控）真实字段形态脱敏整理，用于离线锁死跨边界协议契约。",
+  "onebot": {
+    "groupMessage": {
+      "time": 1763400000,
+      "self_id": 92000001,
+      "post_type": "message",
+      "message_type": "group",
+      "sub_type": "normal",
+      "message_id": -2147001122,
+      "group_id": 100002015,
+      "user_id": 92000002,
+      "sender": {
+        "user_id": 92000002,
+        "nickname": "示例昵称A",
+        "card": "示例群名片A",
+        "role": "admin"
+      },
+      "message": [
+        { "type": "reply", "data": { "id": "-2147001100" } },
+        { "type": "at", "data": { "qq": "92000001", "name": "大肥鱼" } },
+        { "type": "text", "data": { "text": " 帮我看下这张表情和转发 " } },
+        {
+          "type": "image",
+          "data": {
+            "file": "9A8B7C6D5E4F.gif",
+            "url": "https://multimedia.nt.qq.com.cn/download?appid=1407&fileid=fixture1",
+            "subType": 1,
+            "summary": "[动画表情]"
+          }
+        },
+        { "type": "forward", "data": { "id": "7429988112233445566" } }
+      ]
+    },
+    "pokeNotice": {
+      "time": 1763400010,
+      "self_id": 92000001,
+      "post_type": "notice",
+      "notice_type": "notify",
+      "sub_type": "poke",
+      "group_id": 100002015,
+      "user_id": 92000003,
+      "sender_id": 92000003,
+      "target_id": 92000001,
+      "action": "戳了戳",
+      "suffix": "的鱼尾巴"
+    },
+    "groupInviteRequest": {
+      "time": 1763400020,
+      "self_id": 92000001,
+      "post_type": "request",
+      "request_type": "group",
+      "sub_type": "invite",
+      "group_id": 920000008,
+      "user_id": 92000004,
+      "comment": "",
+      "flag": "1763400020000001"
+    },
+    "httpSendOk": {
+      "status": "ok",
+      "retcode": 0,
+      "data": { "message_id": -2147002233 },
+      "message": "",
+      "wording": ""
+    },
+    "httpSendRetcodeFail": {
+      "status": "failed",
+      "retcode": 1200,
+      "data": null,
+      "message": "send_group_msg failed",
+      "wording": "富媒体上传超时"
+    }
+  },
+  "dsh": {
+    "overflowErrors": [
+      "CONTEXT_WINDOW_EXCEEDED: input tokens 1089200 exceeds limit 1048576",
+      "BadRequestError: 400 prompt_too_long: prompt is too long: 1052000 tokens > 1048576 maximum",
+      "error code: context_length_exceeded"
+    ],
+    "nonOverflowTexts": [
+      "request/context updated for workspace",
+      "正常聊天里群友提到了 context window 这个英文词",
+      "rate_limit_exceeded: too many requests"
+    ]
+  },
+  "bili": {
+    "viewTidFallback": {
+      "code": 0,
+      "message": "0",
+      "ttl": 1,
+      "data": {
+        "bvid": "BV1NxnJ6SE4G",
+        "aid": 1133445566,
+        "cid": 2244668800,
+        "tid": 138,
+        "tid_v2": 2156,
+        "tname": "",
+        "tname_v2": "",
+        "pic": "http://i0.hdslb.com/bfs/archive/fixture.jpg",
+        "title": "【鸣潮】当漂泊者遇到整活队友",
+        "desc": "-",
+        "duration": 186,
+        "owner": { "mid": 334455, "name": "测试UP主" },
+        "stat": { "view": 52300, "like": 4100, "coin": 820, "reply": 190 },
+        "pages": [
+          { "cid": 2244668800, "page": 1, "part": "P1 名场面集锦" }
+        ]
+      }
+    },
+    "tagsResponse": {
+      "code": 0,
+      "message": "0",
+      "data": [
+        { "tag_id": 1, "tag_name": "鸣潮" },
+        { "tag_id": 2, "tag_name": "整活" },
+        { "tag_id": 3, "tag_name": "搞笑" }
+      ]
+    },
+    "riskControl412": {
+      "code": -412,
+      "message": "请求被拦截",
+      "ttl": 1
+    },
+    "riskControlHtml": "<!DOCTYPE html><html><head><title>验证码_哔哩哔哩</title></head><body>访问被拒绝</body></html>"
+  }
+}

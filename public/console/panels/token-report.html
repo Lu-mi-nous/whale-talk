@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Token 报表预览</title>
+<style>
+  :root {
+    --fg: oklch(26% .028 248);
+    --muted: oklch(50% .022 244);
+    --surface: oklch(98.5% .005 240);
+    --border: oklch(88% .016 240);
+    --accent: oklch(56% .175 246);
+    --err: oklch(54% .198 25);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --fg: oklch(89% .014 238);
+      --muted: oklch(68% .022 242);
+      --surface: oklch(22% .028 248);
+      --border: oklch(34% .034 246);
+      --accent: oklch(68% .155 232);
+      --err: oklch(68% .185 24);
+    }
+  }
+  html, body {
+    margin: 0; padding: 12px; background: transparent;
+    font: 12.5px/1.5 "Inter", "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif;
+    color: var(--fg);
+  }
+  .bar { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+  label { display: flex; align-items: center; gap: 6px; color: var(--muted); font-weight: 500; }
+  select {
+    font: inherit; padding: 5px 9px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--surface); color: var(--fg);
+    cursor: pointer;
+  }
+  button {
+    font: inherit; font-weight: 550; padding: 5px 12px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--surface); color: var(--fg);
+    cursor: pointer;
+  }
+  button:hover, select:hover { border-color: var(--accent); }
+  img { max-width: 100%; height: auto; display: block; border-radius: 10px; }
+  .err { color: var(--err); font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="bar">
+  <label>视图
+    <select id="view">
+      <option value="overview">总览</option>
+      <option value="trend">趋势</option>
+      <option value="models">模型</option>
+      <option value="composition">构成</option>
+      <option value="efficiency">回合效率</option>
+    </select>
+  </label>
+  <label>口径
+    <select id="metric">
+      <option value="tokens">总 tokens</option>
+      <option value="input">总输入</option>
+      <option value="uncached">未缓存</option>
+      <option value="cacheRead">缓存读</option>
+      <option value="output">输出</option>
+      <option value="calls">调用次数</option>
+    </select>
+  </label>
+  <label>窗口
+    <select id="range">
+      <option value="7">7 天</option>
+      <option value="14">14 天</option>
+      <option value="30">30 天</option>
+    </select>
+  </label>
+  <button type="button" id="refresh">刷新报表</button><span id="msg" class="err"></span>
+</div>
+<img id="report" alt="Token 用量报表">
+<script>
+  const params = new URLSearchParams(location.search);
+  const token = params.get('token') || '';
+  const img = document.getElementById('report');
+  const msg = document.getElementById('msg');
+  const viewEl = document.getElementById('view');
+  const metricEl = document.getElementById('metric');
+  const rangeEl = document.getElementById('range');
+  const KEYS = { view: 'tkReportView', metric: 'tkReportMetric', range: 'tkReportRange' };
+  function pref(key, fallback) { try { return localStorage.getItem(KEYS[key]) || fallback; } catch { return fallback; } }
+  function savePref(key, value) { try { localStorage.setItem(KEYS[key], value); } catch {} }
+  function setup() {
+    viewEl.value = pref('view', 'overview');
+    metricEl.value = pref('metric', 'tokens');
+    rangeEl.value = pref('range', '7');
+    for (const el of [viewEl, metricEl, rangeEl]) {
+      el.addEventListener('change', () => {
+        savePref(el.id, el.value);
+        load();
+      });
+    }
+  }
+  function load() {
+    msg.textContent = '生成中…';
+    const q = new URLSearchParams({
+      force: '1',
+      view: viewEl.value,
+      metric: metricEl.value,
+      range: rangeEl.value,
+      t: String(Date.now())
+    });
+    if (token) q.set('token', token);
+    img.onload = () => { msg.textContent = ''; reportHeight(); };
+    img.onerror = () => { msg.textContent = '报表生成失败（查看 state/bridge.log）'; reportHeight(); };
+    img.src = '/api/socialV2/token-report-image?' + q.toString();
+  }
+  function reportHeight() {
+    const h = Math.ceil(document.documentElement.scrollHeight);
+    parent.postMessage({ type: 'console-panel-height', height: h }, '*');
+  }
+  document.getElementById('refresh').addEventListener('click', load);
+  window.addEventListener('load', () => { setup(); load(); reportHeight(); });
+  window.addEventListener('resize', reportHeight);
+</script>
+</body>
+</html>
